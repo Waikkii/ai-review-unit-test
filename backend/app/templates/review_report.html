@@ -1,0 +1,167 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>$filename · 单元测试报告 AI 审查报告</title>
+<style>
+  :root {
+    --ink: #152a3d;
+    --muted: #4f6374;
+    --line: #dce4e9;
+    --paper: #f2f5f7;
+    --panel: #fff;
+    --green: #236955;
+    color: var(--ink);
+    background: #e5ebef;
+    font: 15px/1.55 "Microsoft YaHei", "PingFang SC", "Noto Sans CJK SC", sans-serif;
+    font-variant-numeric: tabular-nums;
+  }
+  *, *::before, *::after { box-sizing: border-box; }
+  body { margin: 0; padding: 22px 12px; }
+  main { max-width: 1120px; margin: auto; background: var(--paper); box-shadow: 0 8px 30px #142c4318; }
+  h1, h2, h3, p, ul { margin: 0; }
+  .hero { padding: 32px 48px; background: #142c43; color: #e1ecf2; }
+  .source { font-size: .95rem; font-weight: 700; color: #bad1df; }
+  .source, footer, td li span:first-child { overflow-wrap: anywhere; }
+  h1 { margin: 14px 0 8px; color: #fff; font-size: clamp(1.75rem, 4.5vw, 2.8rem); line-height: 1.25; }
+  .hero p:last-child { font-size: 1.16rem; }
+  .body { padding: 24px 48px 30px; }
+  .cards { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
+  .card, .panel { background: var(--panel); border-radius: 9px; }
+  .card { padding: 14px 18px; }
+  .card h3 { font-size: 1rem; color: var(--muted); }
+  .card strong { display: block; margin: 4px 0; font-size: 2.18rem; line-height: 1.2; }
+  .card p { font-size: .88rem; }
+  .card p + p { margin-top: 4px; }
+  .muted { color: var(--muted); }
+  .green { color: var(--green); }
+  .block { margin-top: 28px; }
+  .section-head { display: flex; align-items: baseline; justify-content: space-between; flex-wrap: wrap; gap: 4px 16px; margin-bottom: 10px; }
+  h2 { font-size: 1.6rem; }
+  .section-head p { font-size: .88rem; }
+  .scope { padding: 15px 22px; }
+  .scope-row { display: grid; grid-template-columns: 138px minmax(0, 1fr) 145px; align-items: center; gap: 12px; padding: 7px 0; }
+  .scope-row span:last-child { text-align: right; font-weight: 700; }
+  .meter { height: 6px; border-radius: 6px; background: #e7edf0; }
+  .meter span { display: block; height: 100%; border-radius: inherit; }
+  .scope .meter { height: 10px; }
+  .scope-notes { display: flex; flex-wrap: wrap; gap: 4px 22px; margin-top: 8px; padding-top: 10px; border-top: 1px solid var(--line); font-size: .88rem; }
+  .classification { padding: 12px; }
+  table { width: 100%; table-layout: fixed; border-collapse: collapse; }
+  table col:first-child { width: 43%; }
+  th, td { text-align: left; vertical-align: top; padding: 9px 12px; }
+  thead { background: #edf3f6; color: var(--muted); font-size: .88rem; }
+  tbody tr + tr { border-top: 1px solid var(--line); }
+  .group-summary { display: grid; grid-template-columns: minmax(0, 1fr) minmax(4.1em, 22%) minmax(4.3em, 24%); gap: 6px; }
+  .group-summary span:not(:first-child) { text-align: right; }
+  tbody .meter { margin-top: 7px; }
+  td ul { padding: 0; list-style: none; }
+  td li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; font-size: .93rem; }
+  td li + li { margin-top: 4px; }
+  td li span:last-child { color: var(--muted); white-space: nowrap; }
+  .definition { margin-top: 10px; font-size: .88rem; }
+  footer { margin-top: 20px; padding-top: 10px; border-top: 1px solid var(--line); font-size: .88rem; }
+
+  @media screen and (max-width: 660px) {
+    body { padding: 0; }
+    .hero, .body { padding: 18px; }
+    .cards { gap: 8px; }
+    .card { padding: 10px; }
+    .card strong { font-size: 1.4rem; }
+    .metrics { grid-template-columns: 1fr; }
+    .scope { padding: 12px; }
+    .scope-row { grid-template-columns: 1fr auto; gap: 4px 10px; }
+    .scope-row .meter { grid-column: 1 / -1; grid-row: 2; }
+    .classification { overflow-x: auto; }
+    table { min-width: 530px; }
+  }
+  @page { size: A4 portrait; margin: 8mm; }
+  @media print {
+    :root { font-size: 11px; background: white; }
+    body { padding: 0; print-color-adjust: exact; }
+    main { box-shadow: none; }
+    .hero { padding: 18px 22px; }
+    h1 { font-size: 2.5rem; }
+    .body { padding: 14px 22px; }
+    .block { margin-top: 16px; }
+    .scope-row { grid-template-columns: 100px minmax(0, 1fr) 100px; }
+    td li, .hero, .cards, .scope { break-inside: avoid; }
+    .section-head { break-after: avoid; }
+  }
+</style>
+</head>
+<body>
+<main>
+  <header class="hero">
+    <p class="source">$filename / $batch</p>
+    <h1>单元测试报告 AI 审查报告</h1>
+    <p>$overview</p>
+  </header>
+  <div class="body">
+    <section class="cards" aria-label="检查项概览">
+      <div class="card"><h3>检查项总数</h3><strong>$total</strong><p class="muted">全部检查项</p></div>
+      <div class="card"><h3>支持的检查项</h3><strong>$supported</strong><p class="muted">占全部 $supported_share</p></div>
+      <div class="card"><h3>有效检查项</h3><strong>$valid</strong><p class="muted">占全部 $valid_share</p></div>
+    </section>
+
+    <section class="block" aria-labelledby="scope-title">
+      <div class="section-head">
+        <h2 id="scope-title">审查范围</h2>
+        <p class="muted">比例以检查项总数 $total 为基准</p>
+      </div>
+      <div class="panel scope">
+        $scope_rows
+        <div class="scope-notes muted">
+          <p>剔除主观类 $subjective 项，占全部 $subjective_share。</p>
+          <p>再剔除缺少附件或附件类型不支持 $invalid_attachment 项，占支持项 $invalid_attachment_share。</p>
+        </div>
+      </div>
+    </section>
+
+    <section class="block" aria-labelledby="class-title">
+      <div class="section-head">
+        <h2 id="class-title">有效检查项分类</h2>
+        <p class="muted">大类占比以有效检查项 $valid 为基准</p>
+      </div>
+      <div class="panel classification">
+        <table aria-labelledby="class-title">
+          <colgroup><col><col></colgroup>
+          <thead><tr>
+            <th scope="col"><div class="group-summary"><span>大类</span><span>数量</span><span>占有效项</span></div></th>
+            <th scope="col">子类明细 · 数量（占所属大类）</th>
+          </tr></thead>
+          <tbody>$category_rows</tbody>
+        </table>
+      </div>
+      <p class="definition muted">优先采用用户备注，空白时采用审查结果。按表格自上而下匹配关键字，每个有效检查项计入一类。</p>
+    </section>
+
+    <section class="block" aria-labelledby="metrics-title">
+      <div class="section-head"><h2 id="metrics-title">AI 覆盖率与准确率</h2></div>
+      <div class="cards metrics">
+        <div class="card">
+          <h3>可审查覆盖率</h3><strong class="green">$valid_share</strong>
+          <p>$valid ÷ $total（全部检查项）</p>
+          <p class="muted">有效项占支持项 $valid_of_supported。</p>
+        </div>
+        <div class="card">
+          <h3>AI 实际覆盖率</h3><strong>$coverage</strong>
+          <p>$covered ÷ $valid（有效检查项）</p>
+          <p class="muted">占全部检查项 $coverage_of_total。</p>
+        </div>
+        <div class="card">
+          <h3>AI 审查准确率</h3><strong class="green">$accuracy</strong>
+          <p>$correct ÷ $reviewed（可复核项）</p>
+          <p class="muted">复核确认有误 $incorrect 项。</p>
+        </div>
+      </div>
+      <p class="definition muted">实际覆盖按有效项中有 AI 结论的项目计数，排除关键词错误或缺少关键词。准确率根据明确的人工备注核对 AI 结论，计入备注确认的 AI 误判与漏读，并排除规范待优化项。</p>
+    </section>
+
+    <footer class="muted">数据来源 / $filename · 审查批次 $batch</footer>
+  </div>
+</main>
+</body>
+</html>

@@ -2,6 +2,7 @@ from contextlib import asynccontextmanager
 from hashlib import sha256
 import json
 import logging
+from urllib.parse import quote
 from fastapi import FastAPI, Depends, File, UploadFile, HTTPException, Query, Request
 from fastapi.responses import Response, FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
@@ -23,6 +24,7 @@ from .browser_sessions import COOKIE_NAME, session_hash, idle_seconds, idle_dead
 from .history_state import pending_expression, is_history_pending
 from .auth_sessions import store_credentials, retain_active_credentials, SessionAuthFailure, AUTH_FAILURE_MESSAGE, AuthenticationRejected
 from .result_filters import effective_result_expressions
+from .review_report import render_review_report
 
 log = logging.getLogger(__name__)
 
@@ -563,6 +565,21 @@ def export(run_id: str, include_reviewed: bool = False, user=Depends(current_use
     db.commit()
     return Response(content, media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
                     headers={"Content-Disposition": f'attachment; filename="review-{run.id}.xlsx"'})
+
+
+@app.get("/api/runs/{run_id}/export-report", response_class=Response)
+def export_report(run_id: str, user=Depends(current_user), db=Depends(get_db)):
+    run = visible_run(db, run_id, user)
+    if run.state in ACTIVE_STATES:
+        raise HTTPException(409, "请等待本批次审查结束")
+    report = visible_report(db, run.report_id, user)
+    content = render_review_report(db, run, report.filename)
+    filename = f"{report.filename[:-5]}-审查报告-{run.id[:8]}.html"
+    audit(db, user, "run.export_report", run.id, after={"filename": report.filename})
+    db.commit()
+    return Response(content, media_type="text/html",
+                    headers={"Content-Disposition": f"attachment; filename*=utf-8''{quote(filename, safe='')}"})
+
 
 @app.get("/api/runs/{run_id}/archive")
 def download_result_archive(run_id: str, user=Depends(current_user), db=Depends(get_db)):

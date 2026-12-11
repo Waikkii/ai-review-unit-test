@@ -447,6 +447,7 @@ function App() {
     [decisionNote, setDecisionNote] = useState("");
   const [permission, setPermission] = useState<User | null>(null),
     [permissionReason, setPermissionReason] = useState("");
+  const exportDisabled = busy || !run || ["queued", "running", "pausing", "paused"].includes(run.state);
   const act = async (fn: () => Promise<void>, quiet = false) => {
     setBusy(true);
     setError("");
@@ -1256,14 +1257,19 @@ function App() {
                             {["queued", "running", "pausing", "paused", "blocked"].includes(run.state) && <button disabled={busy}
                               aria-label="中止审查" onClick={() => void controlRun("abort")}>中止</button>}
                           </>}
-                          <button disabled={["queued", "running", "pausing", "paused"].includes(run.state) || busy}
+                          <button disabled={exportDisabled}
                             onClick={() => void act(async () => {
                               await download(`/runs/${run.id}/archive`, `审查结果-${run.id.slice(0, 8)}.review.json`);
                             })}>导出审查结果</button>
-                          <button disabled={["queued", "running", "pausing", "paused"].includes(run.state) || busy}
+                          <button disabled={exportDisabled}
                             onClick={() => void act(async () => {
                               await download("/runs/" + run.id + "/export?include_reviewed=true", "审查结果-" + run.id.slice(0, 8) + ".xlsx");
                             })}>导出 Excel</button>
+                          <button disabled={exportDisabled}
+                            onClick={() => void act(async () => {
+                              const name = selected.filename.replace(/\.xlsx$/i, "");
+                              await download("/runs/" + run.id + "/export-report", name + "-审查报告-" + run.id.slice(0, 8) + ".html");
+                            })}>生成报告</button>
                         </div>
                       </div>
                     </>}

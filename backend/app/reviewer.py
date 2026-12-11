@@ -12,18 +12,29 @@ class InvalidVerdict(ValueError):
         super().__init__('模型返回不符合审查契约')
         self.raw = raw
 
+class UnsupportedAttachmentType(ValueError):
+    pass
+
 def rule_version():
     if settings.app_mode == "demo":
         return "demo-no-verdict-v1"
     return str(importlib.import_module(settings.local_review_module).RULE_VERSION)
 
-def review(fields, keywords, username):
+
+def preliminary_exclusion(fields):
     if not fields.get("附件链接", "").strip():
-        return ReviewVerdict(status="needs_review", explanation="缺少附件"), {
-            "system": True, "reason": "missing_attachment"}
+        return "missing_attachment"
     if re.search(r"[\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff]", fields.get("判据门限", "")):
-        return ReviewVerdict(status="needs_review", explanation="主观类"), {
-            "system": True, "reason": "subjective"}
+        return "subjective"
+    return None
+
+
+def review(fields, keywords, username):
+    exclusion = preliminary_exclusion(fields)
+    if exclusion:
+        explanation = "缺少附件" if exclusion == "missing_attachment" else "主观类"
+        return ReviewVerdict(status="needs_review", explanation=explanation), {
+            "system": True, "reason": exclusion}
     payload = keywords[0].get("payload", {}) if len(keywords) == 1 else {}
     keyword_value = keyword_text(keywords[0]) if len(keywords) == 1 else None
     if not keywords or (len(keywords) == 1 and (settings.local_review_module or "e" in payload
@@ -61,10 +72,12 @@ def review(fields, keywords, username):
             if not isinstance(item, (tuple, list)) or len(item) != 2:
                 raise ValueError("每张图片必须为 (Base64字符串, MIME)")
             content, mime = item
-            if not isinstance(content, str) or mime not in (
+            if not isinstance(content, str):
+                raise ValueError("每张图片必须为 (Base64字符串, MIME)")
+            if mime not in (
                 "image/jpeg", "image/png", "image/gif", "image/bmp", "image/x-ms-bmp", "unknown",
             ):
-                raise ValueError("附件格式不符合要求，支持 JPEG、PNG、GIF、BMP 和 unknown")
+                raise UnsupportedAttachmentType("附件格式不符合要求，支持 JPEG、PNG、GIF、BMP 和 unknown")
             # 本地下载函数已转换为 Base64；原样透传，不解码或重复编码。
             validated.append((content, mime))
         return validated
