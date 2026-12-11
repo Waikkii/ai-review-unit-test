@@ -22,7 +22,6 @@ CATEGORIES = (
 INVALID_ATTACHMENTS = ("缺少附件", "附件类型不支持", "附件格式不支持", "附件格式不符合要求")
 KEYWORD_PROBLEMS = ("关键词错误", "缺少关键词")
 AI_CONCLUSIONS = {"passed", "failed", "needs_review"}
-AI_REVIEW_ERRORS = ("判断错误", "识别错误", "未读出", "没有读出", "漏读")
 TEMPLATE = Template((Path(__file__).parent / "templates" / "review_report.html").read_text(encoding="utf-8"))
 
 
@@ -32,8 +31,6 @@ class Summary:
     supported: int = 0
     valid: int = 0
     covered: int = 0
-    reviewed: int = 0
-    correct: int = 0
     details: dict[str, Counter[str]] = field(default_factory=lambda: {name: Counter() for name, _, _ in CATEGORIES})
 
 
@@ -44,26 +41,11 @@ def category_for(text: str) -> str:
             return name
 
 
-def reviewed_correctly(note: str, category: str, status: str) -> bool | None:
-    if not note or category in {"规范待优化", "配置待完善"}:
-        return None
-    if "ai" in note.casefold():
-        if any(reason in note for reason in AI_REVIEW_ERRORS):
-            return False
-        if "判断正确" in note or "识别正确" in note:
-            return True
-        return None
-    if category in {"通过", "未通过"} and status in {"passed", "failed"}:
-        return (category == "通过") == (status == "passed")
-    return None
-
-
 def summarize(rows) -> Summary:
     summary = Summary()
     for original, fields, raw, status, result, note in rows:
         raw = raw or {}
-        note = (note or "").strip()
-        text = note or result.strip()
+        text = (note or "").strip() or result.strip()
         exclusion = preliminary_exclusion(fields if fields is not None else original)
         summary.total += 1
         if exclusion == "subjective" or "主观类" in text:
@@ -82,10 +64,6 @@ def summarize(rows) -> Summary:
                 or any(problem in text for problem in KEYWORD_PROBLEMS)):
             continue
         summary.covered += 1
-        correct = reviewed_correctly(note, category, status)
-        if correct is not None:
-            summary.reviewed += 1
-            summary.correct += int(correct)
     return summary
 
 
@@ -123,6 +101,9 @@ def render_review_report(db, run, filename: str) -> str:
     summary = summarize(rows)
     total, supported, valid = summary.total, summary.supported, summary.valid
     passed = summary.details["通过"].total()
+    accuracy_numerator = passed + summary.details["未通过"].total()
+    ai_issues = summary.details["AI 工具待优化"].total()
+    accuracy_denominator = accuracy_numerator + ai_issues
     scope_rows = "".join(f"""
         <div class="scope-row">
           <b>{name}</b>
@@ -154,8 +135,8 @@ def render_review_report(db, run, filename: str) -> str:
         covered=f"{summary.covered:,}",
         coverage=percent(summary.covered, valid),
         coverage_of_total=percent(summary.covered, total),
-        accuracy=percent(summary.correct, summary.reviewed) if summary.reviewed else "待复核",
-        correct=f"{summary.correct:,}",
-        reviewed=f"{summary.reviewed:,}",
-        incorrect=f"{summary.reviewed - summary.correct:,}",
+        accuracy=percent(accuracy_numerator, accuracy_denominator),
+        accuracy_numerator=f"{accuracy_numerator:,}",
+        accuracy_denominator=f"{accuracy_denominator:,}",
+        ai_issues=f"{ai_issues:,}",
     )

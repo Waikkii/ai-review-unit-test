@@ -153,11 +153,11 @@
         </div>
         <div class="card">
           <h3>AI 审查准确率</h3><strong class="green">$accuracy</strong>
-          <p>$correct ÷ $reviewed（可复核项）</p>
-          <p class="muted">复核确认有误 $incorrect 项。</p>
+          <p>$accuracy_numerator ÷ $accuracy_denominator</p>
+          <p class="muted">AI 工具待优化 $ai_issues 项。</p>
         </div>
       </div>
-      <p class="definition muted">实际覆盖按有效项中有 AI 结论的项目计数，排除关键词错误或缺少关键词。准确率根据明确的人工备注核对 AI 结论，计入备注确认的 AI 误判与漏读，并排除规范待优化项。</p>
+      <p class="definition muted">实际覆盖按有效项中有 AI 结论的项目计数，排除关键词错误或缺少关键词。准确率按（通过 + 未通过）÷（通过 + 未通过 + AI 工具待优化）计算。</p>
     </section>
 
     <footer class="muted">数据来源 / $filename · 审查批次 $batch</footer>

@@ -41,7 +41,7 @@ def test_note_overrides_result_and_first_matching_keyword_wins():
     }
 
 
-def test_scope_coverage_and_accuracy_use_separate_denominators():
+def test_scope_and_coverage_use_separate_denominators():
     summary = summarize([
         row("待审查", status="pending", fields={**ATTACHED, "判据门限": "观察波形"}),
         row("缺少附件", fields={}),
@@ -59,7 +59,7 @@ def test_scope_coverage_and_accuracy_use_separate_denominators():
         row("演示模式", raw={"demo": True}),
     ])
     assert (summary.total, summary.supported, summary.valid) == (14, 13, 10)
-    assert (summary.covered, summary.reviewed, summary.correct) == (6, 4, 2)
+    assert summary.covered == 6
     assert sum(details.total() for details in summary.details.values()) == summary.valid
 
 
@@ -82,7 +82,7 @@ def test_download_uses_selected_history_with_inherited_items_and_current_notes(c
     monkeypatch.setattr("app.worker.review", lambda *args: (ReviewVerdict(status="passed", explanation="通过"), {}))
     assert process_once()
     results_url = f'/api/runs/{first["id"]}/results'
-    item = client.get(results_url, headers=owner).json()[0]
+    item, retained, _ = client.get(results_url, headers=owner).json()
     state = {"run_id": first["id"], "state": "pending", "revision": item["review_revision"],
              "reviewed_revision": item["reviewed_revision"]}
     assert client.patch(f'/api/items/{item["item_id"]}/review-state', headers=owner, json=state).status_code == 200
@@ -94,7 +94,8 @@ def test_download_uses_selected_history_with_inherited_items_and_current_notes(c
     assert client.patch(f'/api/items/{item["item_id"]}/note', headers=owner,
                         json={"note": "推动规范 <script>alert(1)</script>", "version": 0}).status_code == 200
 
-    response = client.get(f'/api/runs/{second["id"]}/export-report', headers=admin)
+    report_url = f'/api/runs/{second["id"]}/export-report'
+    response = client.get(report_url, headers=admin)
     assert response.status_code == 200, response.text
     assert response.headers["content-type"] == "text/html; charset=utf-8"
     batch = second["id"][:8]
@@ -105,5 +106,15 @@ def test_download_uses_selected_history_with_inherited_items_and_current_notes(c
     assert "<script>" not in response.text
     assert "数据填写错误" not in response.text
     assert "已有分类明细" not in response.text
-    assert "待复核" in response.text
+    assert '<h3>AI 审查准确率</h3><strong class="green">100.00%</strong>' in response.text
+    assert "<p>2 ÷ 2</p>" in response.text
     assert client.get(first_url, headers=owner).status_code == 404
+
+    assert client.patch(f'/api/items/{item["item_id"]}/note', headers=owner,
+                        json={"note": "数据填写错误", "version": 1}).status_code == 200
+    assert client.patch(f'/api/items/{retained["item_id"]}/note', headers=owner,
+                        json={"note": "AI 没有读出数值", "version": 0}).status_code == 200
+    response = client.get(report_url, headers=owner)
+    assert response.status_code == 200, response.text
+    assert '<h3>AI 审查准确率</h3><strong class="green">66.67%</strong>' in response.text
+    assert "<p>2 ÷ 3</p>" in response.text
