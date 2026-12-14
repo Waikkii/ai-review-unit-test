@@ -53,6 +53,8 @@ def send_verify_code(verification_type: str, maskkey: str, mfakey: str):
 
 `POST /api/auth/login` 请求 `{username, password, code?, verification_type: "sms" | "email", mask_key?, mfa_key?}`。前端始终传验证方式，默认手机 sms；后端按位置调用六参数 login，首次请求的 code、mask_key、mfa_key 均为 None。收到 verify 后将两个 key 返回前端，前端只在当前页面内存缓存，并在再次登录时原样提交；失败时保留以便重试，新 verify 响应会替换旧值。登录成功、修改账号密码、会话失效或刷新页面时清除，不写入浏览器持久存储，也不保存到后端会话数据库。两字段必须为非空字符串且各不超过 4096 字符。适配器固定接收六个位置参数：`login(username, password, code, verification_type, maskkey, mfakey)`，不再探测或兼容两、三、四参数签名，也不会因 TypeError 减少参数后重试。API 请求字段 mask_key、mfa_key 分别作为第五、第六个位置参数传入，私有函数可使用 maskkey、mfakey 作为形参名称。返回 `{mfa_required: true, mask_key, mfa_key}` 时不创建账号、不签发令牌、不保存登录凭据。前端仅在当前页面内存保留输入的用户名、密码及两个 key，并显示验证码输入框、发送按钮和手机/邮箱切换，默认选择手机。`POST /api/auth/send-verify-code` 请求 `{type: "sms" | "email", maskkey, mfakey}`，前端将缓存的 mask_key、mfa_key 分别作为 maskkey、mfakey，后端固定按“验证类型、maskkey、mfakey”顺序传入上述发送函数（发送与登录接口统一使用 sms/email）；请求发送期间按钮不可用；返回 success 后显示“发送成功”并开始 60 秒倒计时，期间按钮不可用，切换接收方式不会重置倒计时。返回 fail、异常或其他非成功结果时显示“发送失败，请联系管理员解决”，不启动倒计时，按钮恢复可用。倒计时是页面按钮控制，适配器应按实际认证系统约定处理凭据有效期、发送限制及验证失败。
 
+切换手机和邮箱后，点击「发送验证码」会先用当前渠道发起一次不带 code 和旧 key 的登录，取得新的 mask_key、mfa_key 后立即发送。切回原渠道也需要重新获取。切换时清空已输入的验证码，重新获取前禁止提交旧验证码，60 秒重发倒计时继续计时。
+
 适配器明确返回 `result="fail"` 时，API 以 401 返回 `detail=reason`，登录页按文本显示 reason（例如“验证码错误，请重试”“用户名密码错误”），保留当前表单与验证码界面，不签发令牌或保存会话。reason 应为非空字符串，最多 2000 字；异常及非法返回仍使用统一错误提示。成功时只读取 info 内的 username、cookies，Cookie 不返回浏览器。兼容旧版直接返回 `{username, cookies}`。后台自动重登同样支持新成功格式；失败原因不会直接暴露到审查页面，仍按现有认证失败流程阻塞批次。
 
 再次登录传入 code、verification_type、mask_key、mfa_key，适配器直接使用本次请求的验证上下文，不需要用全局变量缓存不同用户的 key。旧版 `{result: "verify", mfakey}` 返回仍兼容原单 key 流程。验证失败保留表单；成功后清空页面密码、验证码及两个 key，仅后端加密保存账号密码、Cookie 和所选验证方式，不保存验证码。修改账号或密码会取消当前验证界面，重新执行登录。本地适配器必须提供六参数 login，本仓库不会覆盖真实接入代码。

@@ -135,6 +135,7 @@ const labels: Record<string, string> = {
 };
 let sessionActive = false;
 type SessionInfo = { user: User; mode: string; idle_timeout_seconds: number };
+type MfaChallenge = { mfa_required: true; mask_key?: string; mfa_key: string };
 const activityKey = "review-user-activity";
 const readActivity = (): { user_id: string; at: number } | null => {
   try { return JSON.parse(localStorage.getItem(activityKey) || "null"); } catch { return null; }
@@ -367,10 +368,14 @@ function App() {
   const authorized = user?.role === "user" || user?.role === "admin";
   const [name, setName] = useState(""),
     [password, setPassword] = useState("");
-  const [mfakey, setMfakey] = useState("");
-  const [maskKey, setMaskKey] = useState("");
+  const [challenge, setChallenge] = useState<(MfaChallenge & { needsRefresh: boolean }) | null>(null);
   const [verifyCode, setVerifyCode] = useState("");
   const [verifyType, setVerifyType] = useState<"sms" | "email">("sms");
+  const clearVerification = useCallback(() => {
+    setChallenge(null);
+    setVerifyCode("");
+    setVerifyType("sms");
+  }, []);
   const [resendAt, setResendAt] = useState(0);
   const [resendSeconds, setResendSeconds] = useState(0);
   useEffect(() => {
@@ -467,8 +472,7 @@ function App() {
       clearActivity();
       setUser(null);
       setPassword("");
-      setMfakey(""); setMaskKey("");
-      setVerifyCode("");
+      clearVerification();
       setSelected(null);
       setRun(null);
       setReports([]);
@@ -477,7 +481,7 @@ function App() {
     };
     window.addEventListener("session-expired", expire);
     return () => window.removeEventListener("session-expired", expire);
-  }, []);
+  }, [clearVerification]);
   useEffect(() => {
     let cancelled = false;
     setRestoring(true);
@@ -926,6 +930,30 @@ function App() {
     setPermission(null);
     setDecision(null);
   };
+  const requestLogin = (verification?: { code: string; mask_key?: string; mfa_key?: string }) =>
+    api<MfaChallenge | SessionInfo>("/auth/login", {
+      method: "POST",
+      body: json({ username: name, password, verification_type: verifyType, ...verification }),
+    });
+  const acceptLoginResponse = (response: MfaChallenge | SessionInfo) => {
+    if ("mfa_required" in response) {
+      const next = { ...response, needsRefresh: false };
+      setChallenge(next);
+      setVerifyCode("");
+      return next;
+    }
+    sessionActive = true;
+    writeActivity(response.user.id);
+    setIdleTimeoutSeconds(response.idle_timeout_seconds ?? 3600);
+    setUser(response.user);
+    setMode(response.mode);
+    setPassword("");
+    clearVerification();
+    setResendAt(0);
+    setResendSeconds(0);
+    setTab("reports");
+    return null;
+  };
   if (restoring) return <main className="login"><p role="status">正在恢复登录状态…</p></main>;
   if (restoreError) return <main className="login"><p role="alert">{restoreError}</p>
     <button onClick={() => setRestoreVersion(value => value + 1)}>重试</button></main>;
@@ -938,36 +966,13 @@ function App() {
         <form
           onSubmit={(e) => {
             e.preventDefault();
+            if (busy || challenge?.needsRefresh) return;
             void act(async () => {
-              const res = await api<{ mfa_required: true; mask_key?: string; mfa_key: string } | {
-                access_token: string;
-                user: User;
-                mode: string;
-                idle_timeout_seconds: number;
-              }>("/auth/login", {
-                method: "POST",
-                body: json({ username: name, password, verification_type: verifyType,
-                  ...(mfakey ? { code: verifyCode.trim() } : {}),
-                  ...(maskKey ? { mask_key: maskKey, mfa_key: mfakey } : {}) }),
-              });
-              if ("mfa_required" in res) {
-                setMfakey(res.mfa_key);
-                setMaskKey(res.mask_key ?? "");
-                setVerifyCode("");
-                return;
-              }
-              sessionActive = true;
-              writeActivity(res.user.id);
-              setIdleTimeoutSeconds(res.idle_timeout_seconds ?? 3600);
-              setUser(res.user);
-              setMode(res.mode);
-              setPassword("");
-              setMfakey(""); setMaskKey("");
-              setVerifyCode("");
-              setResendAt(0);
-              setResendSeconds(0);
-              setVerifyType("sms");
-              setTab("reports");
+              const verification = challenge ? {
+                code: verifyCode.trim(),
+                ...(challenge.mask_key ? { mask_key: challenge.mask_key, mfa_key: challenge.mfa_key } : {}),
+              } : undefined;
+              acceptLoginResponse(await requestLogin(verification));
             });
           }}
         >
@@ -978,7 +983,7 @@ function App() {
               autoComplete="username"
               disabled={busy}
               value={name}
-              onChange={(e) => { setName(e.target.value); setMfakey(""); setMaskKey(""); setVerifyCode(""); }}
+              onChange={(e) => { setName(e.target.value); clearVerification(); }}
             />
           </label>
           <label>
@@ -989,19 +994,23 @@ function App() {
               autoComplete="current-password"
               disabled={busy}
               value={password}
-              onChange={(e) => { setPassword(e.target.value); setMfakey(""); setMaskKey(""); setVerifyCode(""); }}
+              onChange={(e) => { setPassword(e.target.value); clearVerification(); }}
             />
           </label>
-          {mfakey && <div className="login-verification">
-            <p className="muted">本次登录需要验证，请获取并输入验证码。</p>
+          {challenge && <div className="login-verification">
+            <p className="muted">{challenge.needsRefresh ? "接收方式已切换，请发送新验证码。" : "本次登录需要验证，请获取并输入验证码。"}</p>
             <div className="verification-row">
               <input aria-label="验证码" placeholder="验证码" autoComplete="one-time-code"
-                required maxLength={128} value={verifyCode} disabled={busy}
+                required maxLength={128} value={verifyCode} disabled={busy || challenge.needsRefresh}
                 onChange={e => setVerifyCode(e.target.value)} />
               <button type="button" disabled={busy || resendSeconds > 0} onClick={() => {
                 if (busy || Date.now() < resendAt) return;
                 void act(async () => {
-                  await api("/auth/send-verify-code", { method: "POST", body: json({ type: verifyType, maskkey: maskKey, mfakey }) });
+                  const keys = challenge.needsRefresh ? acceptLoginResponse(await requestLogin()) : challenge;
+                  if (!keys) return;
+                  await api("/auth/send-verify-code", { method: "POST", body: json({
+                    type: verifyType, maskkey: keys.mask_key ?? "", mfakey: keys.mfa_key,
+                  }) });
                   setResendAt(Date.now() + 60000);
                   setResendSeconds(60);
                   setNotice("发送成功，请查收" + (verifyType === "sms" ? "手机短信" : "邮箱"));
@@ -1011,11 +1020,17 @@ function App() {
                 {([['sms', '手机'], ['email', '邮箱']] as const).map(([value, label]) =>
                   <button key={value} type="button" aria-pressed={verifyType === value}
                     disabled={busy}
-                    onClick={() => { setVerifyType(value); setVerifyCode(""); setNotice(""); }}>{label}</button>)}
+                    onClick={() => {
+                      if (verifyType === value) return;
+                      setVerifyType(value);
+                      setChallenge({ ...challenge, needsRefresh: true });
+                      setVerifyCode("");
+                      setNotice("");
+                    }}>{label}</button>)}
               </div>
             </div>
           </div>}
-          <button className="primary" disabled={busy}>
+          <button className="primary" disabled={busy || challenge?.needsRefresh}>
             登录系统
           </button>
         </form>
